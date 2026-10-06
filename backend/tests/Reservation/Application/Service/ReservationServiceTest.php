@@ -57,6 +57,6 @@ final class ReservationServiceTest extends KernelTestCase
 
     private function dto(): CreateReservationDTO
     {
-        return new CreateReservationDTO('Jane Doe', 'jane@example.com', new \DateTimeImmutable('+1 day'));
+        return new CreateReservationDTO('Jane Doe', 'jane@example.com', new \DateTimeImmutable('+1 day'), new \DateTimeImmutable('+3 days'), 101);
     }
 }

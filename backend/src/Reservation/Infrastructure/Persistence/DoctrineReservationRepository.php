@@ -21,7 +21,7 @@ final class DoctrineReservationRepository implements ReservationRepositoryInterf
     public function findAll(): array
     {
         return $this->entityManager->getRepository(Reservation::class)
-            ->findBy([], ['reservationDate' => 'ASC']);
+            ->findBy([], ['stayPeriod.checkIn' => 'ASC']);
     }
 
     public function save(Reservation $reservation): void

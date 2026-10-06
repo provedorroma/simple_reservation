@@ -3,6 +3,8 @@
 namespace App\Reservation\Application\DTO;
 
 use App\Reservation\Domain\Entity\Reservation;
+use Symfony\Component\Serializer\Attribute\Context;
+use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 
 /**
  * What the API returns: decoupled from the entity, so the entity can change without breaking clients.
@@ -13,7 +15,12 @@ final readonly class ReservationResponseDTO
         public int $id,
         public string $customerName,
         public string $email,
-        public \DateTimeImmutable $reservationDate,
+        #[Context([DateTimeNormalizer::FORMAT_KEY => 'Y-m-d'])]
+        public \DateTimeImmutable $checkIn,
+        #[Context([DateTimeNormalizer::FORMAT_KEY => 'Y-m-d'])]
+        public \DateTimeImmutable $checkOut,
+        public int $nights,
+        public int $roomNumber,
         public string $status,
         public \DateTimeImmutable $createdAt,
     ) {
@@ -25,7 +32,10 @@ final readonly class ReservationResponseDTO
             $reservation->id(),
             $reservation->customerName()->toString(),
             $reservation->email()->toString(),
-            $reservation->reservationDate(),
+            $reservation->stayPeriod()->checkIn(),
+            $reservation->stayPeriod()->checkOut(),
+            $reservation->stayPeriod()->nights(),
+            $reservation->roomNumber()->value(),
             $reservation->status()->value,
             $reservation->createdAt(),
         );

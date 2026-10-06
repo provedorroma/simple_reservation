@@ -17,8 +17,16 @@ final readonly class CreateReservationDTO
         public string $email = '',
 
         #[Assert\NotNull]
-        #[Assert\GreaterThan('now')]
-        public ?\DateTimeImmutable $reservationDate = null,
+        #[Assert\GreaterThanOrEqual('today')]
+        public ?\DateTimeImmutable $checkIn = null,
+
+        #[Assert\NotNull]
+        #[Assert\GreaterThan(propertyPath: 'checkIn')]
+        public ?\DateTimeImmutable $checkOut = null,
+
+        #[Assert\NotNull]
+        #[Assert\Positive]
+        public ?int $roomNumber = null,
     ) {
     }
 }

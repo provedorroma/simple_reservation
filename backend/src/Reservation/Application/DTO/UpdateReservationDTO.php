@@ -16,9 +16,14 @@ final readonly class UpdateReservationDTO
         #[Assert\Length(max: 255)]
         public string $email = '',
 
+        // No "not in the past" check here: a current guest keeps their past check-in.
+        // The entity decides, because only a *changed* check-in must not be in the past.
         #[Assert\NotNull]
-        #[Assert\GreaterThan('now')]
-        public ?\DateTimeImmutable $reservationDate = null,
+        public ?\DateTimeImmutable $checkIn = null,
+
+        #[Assert\NotNull]
+        #[Assert\GreaterThan(propertyPath: 'checkIn')]
+        public ?\DateTimeImmutable $checkOut = null,
     ) {
     }
 }

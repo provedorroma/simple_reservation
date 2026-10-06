@@ -9,6 +9,8 @@ use App\Reservation\Domain\Exception\ReservationNotFound;
 use App\Reservation\Domain\Repository\ReservationRepositoryInterface;
 use App\Reservation\Domain\ValueObject\CustomerName;
 use App\Reservation\Domain\ValueObject\Email;
+use App\Reservation\Domain\ValueObject\StayPeriod;
+use App\Reservation\Domain\ValueObject\RoomNumber;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -40,7 +42,8 @@ class ReservationService
         $reservation = Reservation::book(
             CustomerName::fromString($dto->customerName),
             Email::fromString($dto->email),
-            $dto->reservationDate,
+            StayPeriod::fromDates($dto->checkIn, $dto->checkOut),
+            RoomNumber::fromInt($dto->roomNumber),
             $this->clock->now(),
         );
 
@@ -55,7 +58,9 @@ class ReservationService
         $reservation->changeDetails(
             CustomerName::fromString($dto->customerName),
             Email::fromString($dto->email),
-            $dto->reservationDate,
+        );
+        $reservation->changeStayPeriod(
+            StayPeriod::fromDates($dto->checkIn, $dto->checkOut),
             $this->clock->now(),
         );
 

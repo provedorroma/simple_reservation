@@ -4,13 +4,15 @@ namespace App\Tests\Reservation\Domain\Entity;
 
 use App\Reservation\Domain\Entity\Reservation;
 use App\Reservation\Domain\Enum\ReservationStatus;
+use App\Reservation\Domain\Exception\CheckInInThePast;
 use App\Reservation\Domain\Exception\InvalidCustomerName;
 use App\Reservation\Domain\Exception\InvalidEmail;
 use App\Reservation\Domain\Exception\InvalidStatusTransition;
-use App\Reservation\Domain\Exception\ReservationDateInThePast;
 use App\Reservation\Domain\Exception\ReservationIsCancelled;
 use App\Reservation\Domain\ValueObject\CustomerName;
 use App\Reservation\Domain\ValueObject\Email;
+use App\Reservation\Domain\ValueObject\RoomNumber;
+use App\Reservation\Domain\ValueObject\StayPeriod;
 use PHPUnit\Framework\TestCase;
 
 final class ReservationTest extends TestCase
@@ -19,7 +21,7 @@ final class ReservationTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->now = new \DateTimeImmutable('2026-10-01 12:00');
+        $this->now = new \DateTimeImmutable('2026-10-01 14:00');
     }
 
     public function testBookedReservationIsPending(): void
@@ -31,11 +33,75 @@ final class ReservationTest extends TestCase
         self::assertEquals($this->now, $reservation->createdAt());
     }
 
-    public function testCannotBookInThePast(): void
+    public function testCanBookWithCheckInToday(): void
     {
-        $this->expectException(ReservationDateInThePast::class);
+        $reservation = $this->book($this->period('2026-10-01', '2026-10-03'));
 
-        $this->book($this->now->modify('-1 day'));
+        self::assertSame(2, $reservation->stayPeriod()->nights());
+    }
+
+    public function testCannotBookWithCheckInInThePast(): void
+    {
+        $this->expectException(CheckInInThePast::class);
+
+        $this->book($this->period('2026-09-30', '2026-10-02'));
+    }
+
+    public function testChangeStayPeriod(): void
+    {
+        $reservation = $this->book();
+
+        $reservation->changeStayPeriod($this->period('2026-10-10', '2026-10-15'), $this->now);
+
+        self::assertEquals(new \DateTimeImmutable('2026-10-10'), $reservation->stayPeriod()->checkIn());
+        self::assertSame(5, $reservation->stayPeriod()->nights());
+    }
+
+    public function testCurrentGuestCanExtendCheckOut(): void
+    {
+        $reservation = $this->book($this->period('2026-10-01', '2026-10-03'));
+        $twoDaysLater = $this->now->modify('+2 days');
+
+        // The check-in is in the past by now, but it isn't being changed.
+        $reservation->changeStayPeriod($this->period('2026-10-01', '2026-10-05'), $twoDaysLater);
+
+        self::assertSame(4, $reservation->stayPeriod()->nights());
+    }
+
+    public function testCannotMoveCheckInToThePast(): void
+    {
+        $reservation = $this->book();
+
+        $this->expectException(CheckInInThePast::class);
+        $reservation->changeStayPeriod($this->period('2026-09-20', '2026-10-05'), $this->now);
+    }
+
+    public function testCancelledStayPeriodCannotBeChanged(): void
+    {
+        $reservation = $this->book();
+        $reservation->cancel();
+
+        $this->expectException(ReservationIsCancelled::class);
+        $reservation->changeStayPeriod($this->period('2026-10-10', '2026-10-12'), $this->now);
+    }
+
+    public function testChangeDetails(): void
+    {
+        $reservation = $this->book();
+
+        $reservation->changeDetails(CustomerName::fromString('Jane Smith'), Email::fromString('smith@example.com'));
+
+        self::assertSame('Jane Smith', $reservation->customerName()->toString());
+        self::assertSame('smith@example.com', $reservation->email()->toString());
+    }
+
+    public function testCancelledDetailsCannotBeChanged(): void
+    {
+        $reservation = $this->book();
+        $reservation->cancel();
+
+        $this->expectException(ReservationIsCancelled::class);
+        $reservation->changeDetails(CustomerName::fromString('John'), Email::fromString('john@example.com'));
     }
 
     public function testPendingCanBeConfirmedThenCancelled(): void
@@ -67,26 +133,6 @@ final class ReservationTest extends TestCase
         $reservation->confirm();
     }
 
-    public function testCancelledCannotBeChanged(): void
-    {
-        $reservation = $this->book();
-        $reservation->cancel();
-
-        $this->expectException(ReservationIsCancelled::class);
-        $reservation->changeDetails(CustomerName::fromString('John'), Email::fromString('john@example.com'), $this->now->modify('+2 days'), $this->now);
-    }
-
-    public function testDetailsCanChangeWithoutMovingAPastDate(): void
-    {
-        $reservation = $this->book();
-        $later = $this->now->modify('+2 days');
-
-        // The existing date is in the past by now, but it isn't being changed.
-        $reservation->changeDetails(CustomerName::fromString('Jane Smith'), Email::fromString('jane@example.com'), $reservation->reservationDate(), $later);
-
-        self::assertSame('Jane Smith', $reservation->customerName()->toString());
-    }
-
     public function testInvalidEmailIsRejected(): void
     {
         $this->expectException(InvalidEmail::class);
@@ -101,13 +147,19 @@ final class ReservationTest extends TestCase
         CustomerName::fromString('   ');
     }
 
-    private function book(?\DateTimeImmutable $date = null): Reservation
+    private function book(?StayPeriod $stayPeriod = null): Reservation
     {
         return Reservation::book(
             CustomerName::fromString('Jane Doe'),
             Email::fromString('jane@example.com'),
-            $date ?? $this->now->modify('+1 day'),
+            $stayPeriod ?? $this->period('2026-10-02', '2026-10-04'),
+            RoomNumber::fromInt(101),
             $this->now,
         );
+    }
+
+    private function period(string $checkIn, string $checkOut): StayPeriod
+    {
+        return StayPeriod::fromDates(new \DateTimeImmutable($checkIn), new \DateTimeImmutable($checkOut));
     }
 }

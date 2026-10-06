@@ -3,11 +3,13 @@
 namespace App\Reservation\Domain\Entity;
 
 use App\Reservation\Domain\Enum\ReservationStatus;
+use App\Reservation\Domain\Exception\CheckInInThePast;
 use App\Reservation\Domain\Exception\InvalidStatusTransition;
-use App\Reservation\Domain\Exception\ReservationDateInThePast;
 use App\Reservation\Domain\Exception\ReservationIsCancelled;
 use App\Reservation\Domain\ValueObject\CustomerName;
 use App\Reservation\Domain\ValueObject\Email;
+use App\Reservation\Domain\ValueObject\RoomNumber;
+use App\Reservation\Domain\ValueObject\StayPeriod;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
@@ -25,11 +27,14 @@ class Reservation
         #[ORM\Embedded(columnPrefix: false)]
         private Email $email,
 
-        #[ORM\Column]
-        private \DateTimeImmutable $reservationDate,
+        #[ORM\Embedded(columnPrefix: false)]
+        private StayPeriod $stayPeriod,
 
         #[ORM\Column(length: 30, enumType: ReservationStatus::class)]
         private ReservationStatus $status,
+
+        #[ORM\Embedded(columnPrefix: false)]
+        private RoomNumber $roomNumber,
 
         #[ORM\Column]
         private \DateTimeImmutable $createdAt,
@@ -39,30 +44,32 @@ class Reservation
     public static function book(
         CustomerName $customerName,
         Email $email,
-        \DateTimeImmutable $reservationDate,
+        StayPeriod $stayPeriod,
+        RoomNumber $roomNumber,
         \DateTimeImmutable $now,
     ): self {
-        self::assertInTheFuture($reservationDate, $now);
+        self::assertCheckInNotInThePast($stayPeriod->checkIn(), $now);
 
-        return new self($customerName, $email, $reservationDate, ReservationStatus::Pending, $now);
+        return new self($customerName, $email, $stayPeriod, ReservationStatus::Pending, $roomNumber, $now);
     }
 
-    public function changeDetails(
-        CustomerName $customerName,
-        Email $email,
-        \DateTimeImmutable $reservationDate,
-        \DateTimeImmutable $now,
-    ): void {
-        if (ReservationStatus::Cancelled === $this->status) {
-            throw ReservationIsCancelled::cannotChange($this->id);
-        }
-        if ($reservationDate != $this->reservationDate) {
-            self::assertInTheFuture($reservationDate, $now);
-        }
+    public function changeDetails(CustomerName $customerName, Email $email): void
+    {
+        $this->assertNotCancelled();
 
         $this->customerName = $customerName;
         $this->email = $email;
-        $this->reservationDate = $reservationDate;
+    }
+
+    public function changeStayPeriod(StayPeriod $stayPeriod, \DateTimeImmutable $now): void
+    {
+        $this->assertNotCancelled();
+        // Only a new check-in must not be in the past: a current guest can still extend the check-out.
+        if ($stayPeriod->checkIn() != $this->stayPeriod->checkIn()) {
+            self::assertCheckInNotInThePast($stayPeriod->checkIn(), $now);
+        }
+
+        $this->stayPeriod = $stayPeriod;
     }
 
     public function confirm(): void
@@ -90,9 +97,14 @@ class Reservation
         return $this->email;
     }
 
-    public function reservationDate(): \DateTimeImmutable
+    public function stayPeriod(): StayPeriod
     {
-        return $this->reservationDate;
+        return $this->stayPeriod;
+    }
+
+    public function roomNumber(): RoomNumber
+    {
+        return $this->roomNumber;
     }
 
     public function status(): ReservationStatus
@@ -114,10 +126,18 @@ class Reservation
         $this->status = $to;
     }
 
-    private static function assertInTheFuture(\DateTimeImmutable $date, \DateTimeImmutable $now): void
+    private function assertNotCancelled(): void
     {
-        if ($date <= $now) {
-            throw ReservationDateInThePast::create($date);
+        if (ReservationStatus::Cancelled === $this->status) {
+            throw ReservationIsCancelled::cannotChange($this->id);
+        }
+    }
+
+    private static function assertCheckInNotInThePast(\DateTimeImmutable $checkIn, \DateTimeImmutable $now): void
+    {
+        // Compare day with day: a check-in today is allowed even if "now" is later in the day.
+        if ($checkIn < StayPeriod::toDay($now)) {
+            throw CheckInInThePast::create($checkIn);
         }
     }
 }
