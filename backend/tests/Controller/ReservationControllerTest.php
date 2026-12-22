@@ -2,7 +2,7 @@
 
 namespace App\Tests\Controller;
 
-use App\Entity\Reservation;
+use App\Reservation\Domain\Entity\Reservation;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -39,8 +39,34 @@ final class ReservationControllerTest extends WebTestCase
         $this->request('POST', '/api/reservations', [
             'customerName' => '',
             'email' => 'not-an-email',
-            'reservationDate' => '2000-01-01T19:00:00+00:00',
+            'checkIn' => '2000-01-01',
+            'checkOut' => '2000-01-03',
         ]);
+
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testStayPeriodIsReturnedAsDates(): void
+    {
+        $created = $this->request('POST', '/api/reservations', $this->payload(['checkIn' => '2030-05-01', 'checkOut' => '2030-05-04']));
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame('2030-05-01', $created['checkIn']);
+        self::assertSame('2030-05-04', $created['checkOut']);
+        self::assertSame(3, $created['nights']);
+        self::assertSame(101, $created['roomNumber']);
+    }
+
+    public function testInvalidRoomNumberIsRejected(): void
+    {
+        $this->request('POST', '/api/reservations', $this->payload(['roomNumber' => 0]));
+
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testCheckOutBeforeCheckInIsRejected(): void
+    {
+        $this->request('POST', '/api/reservations', $this->payload(['checkIn' => '2030-05-04', 'checkOut' => '2030-05-01']));
 
         self::assertResponseStatusCodeSame(422);
     }
@@ -86,6 +112,17 @@ final class ReservationControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(409);
     }
 
+    public function testDelete(): void
+    {
+        $created = $this->request('POST', '/api/reservations', $this->payload());
+
+        $this->request('DELETE', '/api/reservations/'.$created['id']);
+        self::assertResponseStatusCodeSame(204);
+
+        $this->request('GET', '/api/reservations/'.$created['id']);
+        self::assertResponseStatusCodeSame(404);
+    }
+
     public function testShowUnknownReservationReturns404(): void
     {
         $this->request('GET', '/api/reservations/999999');
@@ -98,7 +135,9 @@ final class ReservationControllerTest extends WebTestCase
         return $overrides + [
             'customerName' => 'Jane Doe',
             'email' => 'jane@example.com',
-            'reservationDate' => (new \DateTimeImmutable('+7 days'))->format(\DATE_ATOM),
+            'checkIn' => (new \DateTimeImmutable('+7 days'))->format('Y-m-d'),
+            'checkOut' => (new \DateTimeImmutable('+10 days'))->format('Y-m-d'),
+            'roomNumber' => 101,
         ];
     }
 
